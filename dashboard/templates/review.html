@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CashGuard — Event Review</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+  <style>
+    body { background: #f8f9fa; }
+    .navbar-brand { font-weight: 700; letter-spacing: 1px; }
+    .timeline-item { border-left: 3px solid #0d6efd; padding-left: 12px; margin-bottom: 8px; }
+    video { max-width: 100%; border-radius: 6px; background: #000; }
+    .meta-table th { width: 160px; }
+  </style>
+</head>
+<body>
+<nav class="navbar navbar-dark bg-dark px-3 mb-4">
+  <span class="navbar-brand">&#128274; CashGuard</span>
+  <a href="/" class="btn btn-sm btn-outline-light">&larr; Back to list</a>
+</nav>
+
+<div class="container-fluid px-4">
+  <div class="row g-4">
+
+    <!-- Video column -->
+    <div class="col-lg-6">
+      <div class="card shadow-sm">
+        <div class="card-header bg-dark text-white fw-bold">Clip Playback</div>
+        <div class="card-body text-center bg-black">
+          {% if event.clip_path %}
+            {% set clip_filename = event.clip_path.split('/')[-2] + '/' + event.clip_path.split('/')[-1] %}
+            <video controls autoplay muted>
+              <source src="/clips/{{ clip_filename }}" type="video/mp4">
+              Your browser does not support HTML5 video.
+            </video>
+          {% else %}
+            <p class="text-muted py-5">No clip available for this event.</p>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <!-- Detail column -->
+    <div class="col-lg-6">
+
+      <!-- Event metadata -->
+      <div class="card shadow-sm mb-3">
+        <div class="card-header fw-bold">Event Details</div>
+        <div class="card-body">
+          <table class="table table-sm meta-table mb-0">
+            <tr><th>Event ID</th>   <td><code class="small">{{ event.event_id }}</code></td></tr>
+            <tr><th>Store</th>      <td>{{ event.store_id or '—' }}</td></tr>
+            <tr><th>Register</th>   <td>{{ event.register_id or '—' }}</td></tr>
+            <tr><th>Timestamp</th>  <td>{{ event.timestamp }}</td></tr>
+            <tr><th>Reason</th>     <td><strong>{{ event.reason or '—' }}</strong></td></tr>
+            <tr><th>Risk Score</th> <td>
+              <span class="badge {{ 'bg-danger' if (event.score or 0) >= 70 else ('bg-warning text-dark' if (event.score or 0) >= 50 else 'bg-secondary') }} fs-6">
+                {{ event.score or 0 }}
+              </span>
+            </td></tr>
+            <tr><th>Status</th>     <td>{{ event.review_status or 'pending' }}</td></tr>
+            {% if event.reviewer_note %}
+            <tr><th>Note</th>       <td>{{ event.reviewer_note }}</td></tr>
+            {% endif %}
+          </table>
+        </div>
+      </div>
+
+      <!-- Timeline -->
+      <div class="card shadow-sm mb-3">
+        <div class="card-header fw-bold">Signal Timeline</div>
+        <div class="card-body">
+          {% if event.timeline_parsed %}
+            {% for sig, ts in event.timeline_parsed %}
+            <div class="timeline-item">
+              <span class="text-muted small">{{ ts }}</span><br>
+              <strong>{{ sig }}</strong>
+            </div>
+            {% endfor %}
+          {% else %}
+            <p class="text-muted">No timeline recorded.</p>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- POS correlation -->
+      <div class="card shadow-sm mb-3">
+        <div class="card-header fw-bold">POS Correlation</div>
+        <div class="card-body">
+          {% if event.pos_event_type %}
+            <p>POS event type: <strong>{{ event.pos_event_type }}</strong></p>
+          {% else %}
+            <p class="text-muted">No correlated POS event.</p>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Review actions -->
+      {% if event.review_status == 'pending' %}
+      <div class="card shadow-sm border-warning">
+        <div class="card-header fw-bold bg-warning text-dark">Review Actions</div>
+        <div class="card-body">
+          <div class="mb-3">
+            <label for="note" class="form-label fw-bold">Note (optional)</label>
+            <textarea id="note" class="form-control" rows="2" placeholder="Add a note..."></textarea>
+          </div>
+          <div class="d-flex gap-2">
+            <form method="POST" action="/event/{{ event.event_id }}/acknowledge">
+              <input type="hidden" name="reviewer" value="dashboard">
+              <input type="hidden" name="note" id="note-ack">
+              <button type="submit" class="btn btn-success"
+                      onclick="document.getElementById('note-ack').value=document.getElementById('note').value">
+                &#10003; Acknowledge
+              </button>
+            </form>
+            <form method="POST" action="/event/{{ event.event_id }}/dismiss">
+              <input type="hidden" name="reviewer" value="dashboard">
+              <input type="hidden" name="note" id="note-dis">
+              <button type="submit" class="btn btn-secondary"
+                      onclick="document.getElementById('note-dis').value=document.getElementById('note').value">
+                Dismiss
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+      {% else %}
+      <div class="alert alert-secondary">
+        Event already reviewed: <strong>{{ event.review_status }}</strong>
+      </div>
+      {% endif %}
+
+    </div><!-- /detail column -->
+  </div><!-- /row -->
+</div>
+
+</body>
+</html>

@@ -1,0 +1,67 @@
+# Local development config — runs the dashboard on Windows without a Pi.
+# Usage: python dashboard/server.py --config config/config.dev.yaml
+
+store_id: "MEMCHIS_DAVIE"
+register_id: "REG_01"
+store_name: "Memchis"
+timezone: "America/New_York"
+
+log_path: "data/logs/cashguard.log"
+db_path: "data/events.db"
+clip_dir: "data/clips"
+zones_path: "config/zones.json"
+model_path: "models/yolov8n.onnx"
+model_backend: "onnx"
+model_version: "dev"
+
+camera_backend: "v4l2"      # v4l2 | picamera2
+camera_device: 0            # device index for v4l2 (0 = /dev/video0, Logitech C270)
+camera_fps: 30
+camera_resolution: [640, 480]
+camera:
+  af_settle_seconds: 3    # picamera2 only
+
+conf_threshold: 0.45
+iou_threshold: 0.45
+inference_stride: 2
+
+detection:
+  alert_threshold: 60
+  alert_debounce_sec: 120
+  max_alerts_per_hour: 10
+  context_window_sec: 8
+  max_drawer_open_sec: 30
+  ring_buffer_seconds: 30
+  clip_pre_seconds: 10
+  clip_post_seconds: 8
+
+pos:
+  backend: "mock"
+  gpio_pin: 17
+  tcp_host: "0.0.0.0"
+  tcp_port: 9001
+  store_id: "MEMCHIS_DAVIE"
+  register_id: "REG_01"
+
+email:
+  smtp_host: "smtp.gmail.com"
+  smtp_port: 587
+  from_address: ""
+  to_addresses: []
+  store_id: "MEMCHIS_DAVIE"
+  register_id: "REG_01"
+
+storage:
+  retention_days: 30
+  max_clip_size_mb: 15
+  min_free_space_gb: 1.0
+
+health:
+  watchdog_interval_sec: 30
+  heartbeat_hour: 6
+
+dashboard:
+  enabled: true
+  host: "127.0.0.1"
+  port: 5000
+  require_auth: false

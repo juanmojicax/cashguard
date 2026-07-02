@@ -1,0 +1,13 @@
+ultralytics==8.3.*
+onnxruntime==1.19.*
+opencv-python-headless==4.10.*
+numpy==1.26.*
+scipy
+PyYAML
+lapx
+Flask==3.0.*
+Jinja2
+requests
+python-dotenv
+watchdog
+psutil

@@ -1,0 +1,82 @@
+# CashGuard custom dataset — YOLOv8 format
+#
+# Camera position: top-center of the POS monitor, fixed mount.
+# Viewing angle: forward-and-down at approximately 35-45° from horizontal.
+# This means the frame layout (top to bottom) is:
+#
+#   TOP    — background (wall, shelving) — not labelled
+#   ↓      — register top surface and any items on it
+#   ↓      — register front panel / closed drawer face
+#   ↓      — drawer interior when open (cash_zone)
+#   BOTTOM — operator's hands entering from below
+#
+# ALL training images must be captured from this exact mounting position.
+# Images from a different angle are not valid and will degrade the model.
+#
+# Edit `path` to the absolute path of your dataset root on the TRAINING machine.
+
+path: /absolute/path/to/cashguard-basic/dataset   # <-- EDIT THIS
+
+train: images/train
+val:   images/val
+
+# 6 classes — order is a hard contract. Do not change.
+nc: 6
+names:
+  0: drawer_open
+  1: drawer_closed
+  2: hand_in_zone
+  3: bill_visible
+  4: coin_visible
+  5: register_surface
+
+# Annotation guidelines for monitor-top camera angle
+# ---
+# drawer_open
+#   Box around the visible opening of the drawer — the front lip and the tray
+#   interior as seen at an angle. Include the full visible tray area.
+#   The drawer opens TOWARD the camera so the interior will be partially visible.
+#   Do NOT include the register body above or beside the drawer.
+#
+# drawer_closed
+#   Box around the drawer front panel only (the flat face of the closed drawer).
+#   Typically a horizontal rectangle across the lower-middle of the register body.
+#
+# hand_in_zone
+#   Box around the entire visible hand and wrist when it is inside or reaching
+#   into the drawer area. Hands enter from the BOTTOM of the frame.
+#   Include the full hand even if partially occluded by the drawer lip.
+#   Label each hand separately if two hands are visible.
+#
+# bill_visible
+#   Tight box around each individual bill. From this angle bills will appear
+#   slightly edge-on rather than flat — label even partially visible bills.
+#   Do NOT group multiple bills in one box unless they are fully overlapping.
+#
+# coin_visible
+#   Box around each visible coin cluster or tray compartment containing coins.
+#   One box per compartment (not per coin). Coins appear more foreshortened
+#   from this angle than from overhead.
+#
+# register_surface
+#   Box covering the visible register counter top / surface — the flat area
+#   between the camera and the drawer. This is a background context class.
+#   One box per frame, roughly the middle horizontal band of the image.
+#
+# Multi-label: a single frame will commonly contain drawer_open + hand_in_zone
+# + bill_visible simultaneously. Label every visible object.
+#
+# Minimum counts before training:
+#   hand_in_zone    300+   (most safety-critical class)
+#   bill_visible    300+
+#   drawer_open     200+
+#   drawer_closed   200+
+#   coin_visible    150+
+#   register_surface 100+
+#
+# Capture variation:
+#   - Morning, midday, evening lighting (store fluorescent + ambient)
+#   - Multiple operators (different hand sizes, skin tones, sleeves)
+#   - Drawer at various stages of opening (25%, 50%, fully open)
+#   - Bills: $1, $5, $10, $20, $50, $100 denominations, crumpled and flat
+#   - Drawer empty and with varying amounts of cash

@@ -1,0 +1,27 @@
+[Unit]
+Description=CashGuard Cash Register Monitoring
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+User=cashguard
+Group=cashguard
+WorkingDirectory=/opt/cashguard
+EnvironmentFile=/etc/cashguard/.env
+ExecStart=/opt/cashguard/venv/bin/python app.py --config /opt/cashguard/config/config.yaml
+Restart=on-failure
+RestartSec=10
+StartLimitInterval=60
+StartLimitBurst=3
+WatchdogSec=60s
+NotifyAccess=main
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=cashguard
+PrivateTmp=true
+NoNewPrivileges=true
+ReadWritePaths=/data/cashguard /var/log
+
+[Install]
+WantedBy=multi-user.target

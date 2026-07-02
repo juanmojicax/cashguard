@@ -1,0 +1,29 @@
+{
+  "version": "1.1",
+  "register_id": "REG_01",
+  "camera_resolution": [640, 480],
+  "camera_mount": "top-center of POS monitor, fixed, ~35-45 deg downward angle",
+  "zones": {
+    "person_zone": {
+      "description": "Operator hand/body area — lower portion of frame",
+      "bbox": [0.0, 0.65, 1.0, 1.0],
+      "enabled": true
+    },
+    "register_surface": {
+      "description": "Register counter top — mid-frame horizontal band",
+      "bbox": [0.05, 0.18, 0.95, 0.58],
+      "enabled": true
+    },
+    "cash_zone": {
+      "description": "Cash drawer tray interior — lower-mid frame, visible at angle",
+      "bbox": [0.10, 0.52, 0.90, 0.92],
+      "enabled": true
+    },
+    "exit_zone": {
+      "description": "Area where objects leave the drawer toward the operator",
+      "bbox": [0.05, 0.72, 0.95, 1.0],
+      "enabled": true
+    }
+  },
+  "notes": "Default zones estimated for monitor-top camera mount. Run scripts/calibrate_zones.py after physical installation to set exact coordinates for your register model."
+}
