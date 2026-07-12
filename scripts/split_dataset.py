@@ -90,7 +90,7 @@ def class_distribution(pairs) -> dict:
 
 CLASS_NAMES = [
     "drawer_open", "drawer_closed", "hand_in_zone",
-    "bill_visible", "coin_visible", "register_surface",
+    "bill_visible", "register_surface",
 ]
 
 

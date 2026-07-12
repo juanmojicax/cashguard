@@ -195,7 +195,7 @@ class StateEngine:
 
         # ---- HAND_IN_CASH_ZONE ----
         elif self._state == State.HAND_IN_CASH_ZONE:
-            cash_cls = {"bill_visible", "coin_visible"}
+            cash_cls = {"bill_visible"}
             cash_in_zone = any(
                 d.class_name in cash_cls and self._roi.in_zone(d.bbox, "cash_zone")
                 for d in detections
@@ -220,7 +220,7 @@ class StateEngine:
             exit_tracks = []
             if cash_zone_bbox:
                 for t in tracks:
-                    if t.class_name in ("hand_in_zone", "bill_visible", "coin_visible"):
+                    if t.class_name in ("hand_in_zone", "bill_visible"):
                         if self._roi.is_exiting_zone(t, cash_zone_bbox, "cash_zone"):  # type: ignore[arg-type]
                             exit_tracks.append(t)
 

@@ -5,7 +5,8 @@
 CashGuard is a cash-register activity monitoring system for a Raspberry Pi 5 with the Hailo-8 AI HAT+. It uses YOLOv8 object detection to watch the cash drawer and operator hands, runs a finite state machine to score suspicious interactions, and sends SMTP email alerts with H.264 video clips when the risk score exceeds a threshold.
 
 **Target hardware:** Raspberry Pi 5 (8 GB) + Hailo-8 AI HAT+ (26 TOPS) + Pi Camera Module 3 Wide  
-**Target OS:** Raspberry Pi OS Lite 64-bit Bookworm
+**Target OS:** Raspberry Pi OS Lite 64-bit Bookworm  
+**Camera mount:** ceiling, ~12 ft from the register, angled down to frame the operator, the register/drawer, and the register's screen (see [Camera mounting position](#camera-mounting-position--training-constraint))
 
 ---
 
@@ -119,7 +120,7 @@ Score signals and points:
 |---|---|---|
 | Vision drawer_open (3 consecutive frames) | +20 | IDLE → DRAWER_OPEN |
 | hand_in_zone in cash_zone (5+ frames) | +20 | DRAWER_OPEN → HAND_IN_CASH_ZONE |
-| bill/coin visible in cash_zone | +25 | HAND_IN_CASH_ZONE → CASH_MOTION_DETECTED |
+| bill visible in cash_zone | +25 | HAND_IN_CASH_ZONE → CASH_MOTION_DETECTED |
 | object exiting cash_zone | +25 | CASH_MOTION_DETECTED → AWAITING_CONTEXT |
 | drawer held open > 30 s, no sale | +15 | score bump in DRAWER_OPEN |
 | POS `no_sale` in AWAITING_CONTEXT | +20 | score bump |
@@ -140,12 +141,13 @@ CLASS_NAMES = [
     "drawer_closed",    # 1
     "hand_in_zone",     # 2
     "bill_visible",     # 3
-    "coin_visible",     # 4
-    "register_surface", # 5
+    "register_surface", # 4
 ]
 ```
 
-The test model (`yolov8n.onnx`) is COCO-pretrained (80 classes). Class IDs are mapped with `cid % 6` — detections are meaningless for production use. Replace with the custom-trained model.
+Coins are **not tracked** — this is a deliberate scope decision (bills only), not a placeholder. Do not re-add a `coin_visible` class without updating this contract, `training/data.yaml`, `training/classes.txt`, and every embedded copy of `CLASS_NAMES` in `setup_cashguard.sh`.
+
+The test model (`yolov8n.onnx`) is COCO-pretrained (80 classes). Class IDs are mapped with `cid % 5` — detections are meaningless for production use. Replace with the custom-trained model.
 
 ---
 
@@ -160,6 +162,11 @@ Key knobs:
 inference_stride: 2           # Run detector every Nth frame (2 = 15 fps inferences at 30 fps camera)
 conf_threshold: 0.45          # Detection confidence cutoff
 iou_threshold: 0.45           # NMS IoU threshold
+
+camera_resolution: [1280, 720]  # Ceiling mount is ~12 ft from the register — higher than the old
+                                 #   640x480 close-mount default so bill_visible still has enough
+                                 #   pixels-on-target
+camera_fps: 30
 
 detection:
   alert_threshold: 60         # Score required to emit alert
@@ -259,17 +266,19 @@ Pi (collect_frames.py)
 
 ### Camera mounting position — training constraint
 
-**The camera must be at its production position before collecting any frames.** All training images must come from the same fixed angle as production or the model will not generalise.
+**The camera must be at its production position before collecting any frames.** All training images must come from the same fixed mount as production or the model will not generalise.
 
-Fixed position: **top-centre of the POS monitor**, forward-and-down at ~35–45° from horizontal. Frame layout:
+Fixed position: **ceiling-mounted, ~12 ft (3.7 m) from the register**, angled down so the operator, the register/drawer, and the register's screen are all in frame. This is a wide overview shot, not a close-up — a materially different field of view from the old monitor-top mount. Any frames collected at the old close-mount position are invalid and must be recollected.
 
+Frame layout (approximate — depends on exact mount height/angle; confirm against a live preview frame before a full capture session):
 ```
-TOP    ── background (wall/shelving) — not labelled
-       ── register top surface
-       ── register front panel / closed drawer face
-       ── drawer tray interior when open  ← cash_zone
-BOTTOM ── operator hands entering from below  ← person_zone
+TOP    ── ceiling/wall background — not labelled
+       ── operator head, shoulders, torso  ← person_zone
+       ── register screen, counter top, drawer face  ← register_surface
+BOTTOM ── drawer tray interior when open  ← cash_zone
 ```
+
+At 12 ft, `bill_visible` occupies far fewer pixels than at the old close-mount distance. `camera_resolution` was raised accordingly (see Configuration below) — verify recall against the Step 5 thresholds before relying on it for scoring. Coins are not tracked (see Detection classes above), which also removes the hardest small-object class from the model's job at this range.
 
 ### Step 1 — Collect frames on the Pi
 
@@ -296,17 +305,16 @@ labelImg ./dataset/raw/<session>  ./training/classes.txt
 
 Each image gets a `.txt` sidecar: one line per object → `<class_id> <cx> <cy> <w> <h>` (normalized).
 
-**Annotation rules for monitor-top angle:**
+**Annotation rules for the ceiling-mount angle:**
 | Class | Rule |
 |---|---|
-| `drawer_open` | Box around visible opening — front lip + tray interior at angle. Drawer opens toward camera so interior is partially visible. |
-| `drawer_closed` | Box around drawer front panel only — horizontal rectangle across lower-middle of register body. |
-| `hand_in_zone` | Full hand + wrist entering from bottom of frame. Label each hand separately. Include hand even if drawer lip partially occludes it. |
-| `bill_visible` | One tight box per bill. Bills appear edge-on from this angle — label even partially visible ones. |
-| `coin_visible` | One box per tray compartment containing coins. Coins are foreshortened from this angle. |
-| `register_surface` | One box covering the visible counter top — mid-frame horizontal band between camera and drawer. |
+| `drawer_open` | Box around the visible opening — front lip + tray interior. At 12 ft this is a small region; box tightly and label even when only partially open. |
+| `drawer_closed` | Box around the drawer front panel — a small horizontal rectangle on the register body, below the screen. |
+| `hand_in_zone` | Full hand + wrist wherever it enters the register/drawer area. With the operator standing at the register, hands typically enter from the side or top of frame now, not the bottom edge. Label each hand separately. |
+| `bill_visible` | One tight box per bill. Bills read closer to flat-on than edge-on from this higher, more distant angle — label even partially visible or partially occluded ones. |
+| `register_surface` | One box covering the visible counter top, including the screen if it sits on the same plane — a background context class. |
 
-Minimum counts: `hand_in_zone` 300+, `bill_visible` 300+, `drawer_open/closed` 200+ each, `coin_visible` 150+, `register_surface` 100+.
+Coins are out of scope — do not label them. Minimum counts: `hand_in_zone` 300+, `bill_visible` 300+, `drawer_open/closed` 200+ each, `register_surface` 100+. Expect to shoot more raw frames per class than at the old close mount — more get discarded at review time since small objects are easier to mislabel or miss entirely.
 
 ### Step 3 — Split into train/val
 
@@ -329,7 +337,7 @@ python training/train.py --base yolov8s.pt --epochs 150  # larger model if neede
 
 Output: `training/runs/cashguard_v1/weights/best.pt`
 
-Augmentation is tuned for a **fixed monitor-top mount**: minimal geometric variation (degrees=2°, scale=±25%, no vertical flip), strong photometric variation (hsv_v=0.55) for lighting shifts across shifts and seasons. `fliplr=0.5` is valid because the camera is centred and the scene is horizontally symmetric.
+Augmentation is tuned for a **fixed ceiling mount**: minimal rotation (degrees=2°, no vertical flip) since the camera itself never moves, but a wider scale range (±35%) than the old close-mount tuning, since the operator now moves toward and away from the register within a much larger scene. Strong photometric variation (hsv_v=0.55) remains for lighting shifts across shifts and seasons. `fliplr=0.5` is valid only if the mount is centred on the register — if it's offset to one side, set `fliplr=0.0` instead.
 
 ### Step 5 — Evaluate
 
@@ -345,7 +353,6 @@ Production thresholds (defined in `evaluate.py` — adjust if needed):
 | `drawer_closed` | 0.80 | 0.75 |
 | `hand_in_zone` | 0.75 | **0.80** |
 | `bill_visible` | 0.70 | 0.75 |
-| `coin_visible` | 0.65 | 0.65 |
 | `register_surface` | 0.70 | 0.65 |
 
 Failing classes → collect more labeled images and retrain.

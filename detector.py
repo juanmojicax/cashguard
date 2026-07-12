@@ -27,7 +27,6 @@ CLASS_NAMES: List[str] = [
     "drawer_closed",
     "hand_in_zone",
     "bill_visible",
-    "coin_visible",
     "register_surface",
 ]
 

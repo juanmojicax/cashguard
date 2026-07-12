@@ -4,9 +4,10 @@ Run this ON the Raspberry Pi to capture frames from the live camera.
 
 CAMERA MOUNTING REQUIREMENT
     The Pi camera must be physically installed at its production position
-    (top-centre of the POS monitor, fixed mount) before running this script.
-    Frames captured from any other position are NOT valid training data and
-    will degrade model accuracy.
+    (ceiling-mounted, ~12 ft from the register, angled down to frame the
+    operator, register/drawer, and register screen) before running this
+    script. Frames captured from any other position are NOT valid training
+    data and will degrade model accuracy.
 
 WHAT TO CAPTURE PER SESSION
     Vary these across sessions to build a robust dataset:

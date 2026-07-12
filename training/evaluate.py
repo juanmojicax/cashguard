@@ -19,7 +19,6 @@ CLASS_NAMES = [
     "drawer_closed",
     "hand_in_zone",
     "bill_visible",
-    "coin_visible",
     "register_surface",
 ]
 
@@ -29,7 +28,6 @@ THRESHOLDS = {
     "drawer_closed":    {"mAP50": 0.80, "recall": 0.75},
     "hand_in_zone":     {"mAP50": 0.75, "recall": 0.80},  # high recall important
     "bill_visible":     {"mAP50": 0.70, "recall": 0.75},
-    "coin_visible":     {"mAP50": 0.65, "recall": 0.65},
     "register_surface": {"mAP50": 0.70, "recall": 0.65},
 }
 

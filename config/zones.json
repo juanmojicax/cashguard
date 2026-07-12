@@ -1,29 +1,29 @@
 {
   "version": "1.1",
   "register_id": "REG_01",
-  "camera_resolution": [640, 480],
-  "camera_mount": "top-center of POS monitor, fixed, ~35-45 deg downward angle",
+  "camera_resolution": [1280, 720],
+  "camera_mount": "ceiling, ~12 ft from register, angled down to frame operator + register + screen",
   "zones": {
     "person_zone": {
-      "description": "Operator hand/body area — lower portion of frame",
-      "bbox": [0.0, 0.65, 1.0, 1.0],
+      "description": "Operator head/torso/hands area — upper-to-mid frame, taller than the old close-mount zone since the full operator is now visible",
+      "bbox": [0.15, 0.10, 0.85, 0.70],
       "enabled": true
     },
     "register_surface": {
-      "description": "Register counter top — mid-frame horizontal band",
-      "bbox": [0.05, 0.18, 0.95, 0.58],
+      "description": "Register counter top and screen — smaller, more central band than the old close-mount zone since the register is now farther from the camera",
+      "bbox": [0.30, 0.45, 0.75, 0.75],
       "enabled": true
     },
     "cash_zone": {
-      "description": "Cash drawer tray interior — lower-mid frame, visible at angle",
-      "bbox": [0.10, 0.52, 0.90, 0.92],
+      "description": "Cash drawer tray interior — small region within register_surface, lower portion",
+      "bbox": [0.35, 0.62, 0.70, 0.85],
       "enabled": true
     },
     "exit_zone": {
       "description": "Area where objects leave the drawer toward the operator",
-      "bbox": [0.05, 0.72, 0.95, 1.0],
+      "bbox": [0.30, 0.55, 0.75, 0.72],
       "enabled": true
     }
   },
-  "notes": "Default zones estimated for monitor-top camera mount. Run scripts/calibrate_zones.py after physical installation to set exact coordinates for your register model."
+  "notes": "Placeholder zones for a ceiling mount ~12 ft from the register — these are rough estimates, not measured from a real frame. Run scripts/calibrate_zones.py after physical installation to set exact coordinates; the geometry shift from the old monitor-top mount is large enough that recalibration is mandatory, not optional."
 }

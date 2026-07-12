@@ -126,13 +126,13 @@ def main() -> None:
         box=7.5,
         dfl=1.5,
 
-        # Augmentation — tuned for FIXED monitor-top camera mount
+        # Augmentation — tuned for FIXED ceiling camera mount (~12 ft from register)
         #
-        # Camera is bolted to the top-centre of the POS monitor and never moves.
-        # This removes most geometric variation: the distance, angle, and
-        # horizontal position are constant across all real frames.
-        # Geometric augmentation is kept minimal to avoid training the model
-        # on perspectives it will never see in production.
+        # Camera is bolted to the ceiling and never moves, so rotation/shear/
+        # perspective stay minimal. But unlike the old close monitor-top mount,
+        # the operator now moves toward and away from the register within a
+        # much larger scene, so scale/translate variation is wider than the
+        # old close-mount tuning to cover that.
         # Photometric augmentation remains strong to cover lighting changes
         # across shifts, seasons, and lamp age.
         hsv_h=0.015,         # slight hue shift (fluorescent lamp colour drift)
@@ -141,14 +141,16 @@ def main() -> None:
                              #   store open/closed, lamp flicker
         degrees=2.0,         # ±2° only — camera is physically fixed; small
                              #   value covers minor installation imprecision
-        translate=0.05,      # ±5% — no camera movement, covers minor vibration
-        scale=0.25,          # ±25% — distance is fixed; covers zoom-crop only
+        translate=0.08,      # ±8% — operator position at the register varies
+                             #   more than under the old close mount
+        scale=0.35,          # ±35% — operator distance from the register varies
+                             #   within the wider ceiling-mount scene
         shear=0.5,           # near-zero — fixed mounting angle
         perspective=0.0001,  # minimal — camera plane does not change
         flipud=0.0,          # never — gravity is constant
-        fliplr=0.5,          # valid — camera is centred, left/right is symmetric;
-                             #   simulates operator reaching from either side
-        mosaic=1.0,          # keep — helps small-object detection (coins, bills)
+        fliplr=0.5,          # valid only if the mount is centred on the
+                             #   register; set to 0.0 if it's offset to one side
+        mosaic=1.0,          # keep — helps small-object detection (bills)
         mixup=0.05,          # reduced — less useful with fixed-scene data
         copy_paste=0.15,     # paste hands/bills onto varied backgrounds
         erasing=0.35,        # simulate arm/object occlusion of drawer interior

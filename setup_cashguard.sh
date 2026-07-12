@@ -157,7 +157,6 @@ CLASS_NAMES: List[str] = [
     "drawer_closed",
     "hand_in_zone",
     "bill_visible",
-    "coin_visible",
     "register_surface",
 ]
 
@@ -669,7 +668,7 @@ class StateEngine:
                 log.info("Drawer held open -> score=%d", self._score)
 
         elif self._state == State.HAND_IN_CASH_ZONE:
-            cash_cls = {"bill_visible", "coin_visible"}
+            cash_cls = {"bill_visible"}
             if any(d.class_name in cash_cls and self._roi.in_zone(d.bbox, "cash_zone") for d in detections):
                 self._add_signal("cash_visible_in_zone", now)
                 self._score += 25
@@ -686,7 +685,7 @@ class StateEngine:
                     t.last_seen_zone = "cash_zone"
             if cash_zone_bbox:
                 exit_tracks = [t for t in tracks
-                               if t.class_name in ("hand_in_zone", "bill_visible", "coin_visible")
+                               if t.class_name in ("hand_in_zone", "bill_visible")
                                and self._roi.is_exiting_zone(t, cash_zone_bbox, "cash_zone")]
                 if exit_tracks:
                     self._add_signal("object_exiting_cash_zone", now)
@@ -1522,7 +1521,7 @@ def main() -> None:
 
     pos_adapter.start(); health.start(); state_engine.start()
 
-    cam_res = config.get("camera_resolution", [640, 480])
+    cam_res = config.get("camera_resolution", [1280, 720])
     cam_fps = config.get("camera_fps", 30)
     try:
         from picamera2 import Picamera2
@@ -1924,7 +1923,7 @@ model_backend: "onnx"
 model_version: "test-coco-pretrained"
 
 camera_fps: 30
-camera_resolution: [640, 480]
+camera_resolution: [1280, 720]
 
 conf_threshold: 0.45
 iou_threshold: 0.45
@@ -1977,7 +1976,7 @@ sudo tee "$APP_DIR/config/zones.json" > /dev/null <<'JSONEOF'
 {
   "version": "1.0",
   "register_id": "REG_01",
-  "camera_resolution": [640, 480],
+  "camera_resolution": [1280, 720],
   "zones": {
     "person_zone":      {"description":"Operator body area","bbox":[0.0,0.0,1.0,0.5],"enabled":true},
     "register_surface": {"description":"Counter and register","bbox":[0.05,0.45,0.95,0.75],"enabled":true},
@@ -2210,7 +2209,7 @@ echo -e "${YLW}NOTE: The system currently uses a COCO-pretrained YOLOv8n model${
 echo -e "${YLW}for pipeline testing. It will NOT reliably detect cash drawers,${NC}"
 echo -e "${YLW}hands, or bills until you train and deploy the custom model with:${NC}"
 echo "       drawer_open, drawer_closed, hand_in_zone,"
-echo "       bill_visible, coin_visible, register_surface"
+echo "       bill_visible, register_surface"
 echo ""
 echo -e "${YLW}POS backend is set to 'mock' mode (60s scripted cycle).${NC}"
 echo -e "${YLW}Change pos.backend in config.yaml for real POS integration.${NC}"

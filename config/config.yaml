@@ -14,7 +14,8 @@ model_version: "test-coco-pretrained"
 camera_backend: "v4l2"      # v4l2 | picamera2
 camera_device: 0            # device index for v4l2 (0 = /dev/video0, Logitech C270)
 camera_fps: 30
-camera_resolution: [640, 480]
+camera_resolution: [1280, 720]  # Bumped from 640x480 — ceiling mount is ~12 ft from the register,
+                                 # so more pixels-on-target are needed for bill_visible
 camera:
   af_settle_seconds: 3    # seconds to let autofocus settle before locking (picamera2 only)
 

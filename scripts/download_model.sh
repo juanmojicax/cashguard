@@ -44,7 +44,7 @@ if [ -f "$ONNX_FILE" ]; then
     echo "Class IDs 0-79 are mapped cyclically to CashGuard classes."
     echo "Train a custom model with these class labels before production use:"
     echo "  drawer_open, drawer_closed, hand_in_zone,"
-    echo "  bill_visible, coin_visible, register_surface"
+    echo "  bill_visible, register_surface"
 else
     echo "ERROR: ONNX export failed — $ONNX_FILE not found"
     exit 1

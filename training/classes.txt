@@ -2,5 +2,4 @@ drawer_open
 drawer_closed
 hand_in_zone
 bill_visible
-coin_visible
 register_surface
