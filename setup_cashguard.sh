@@ -27,7 +27,10 @@ ENV_DIR="/etc/cashguard"
 # =============================================================================
 info "Step 1 — System update and base packages"
 
-sudo apt update -qq
+# Tolerate a single broken third-party repo (e.g. a stale Hailo apt source
+# left over from a previous run) so it doesn't abort the whole install —
+# apt still updates every repo that IS reachable.
+sudo apt update -qq || warn "apt update reported errors — continuing (a third-party repo may be unreachable)"
 sudo apt upgrade -y -qq
 
 sudo apt install -y \
@@ -1521,21 +1524,60 @@ def main() -> None:
 
     pos_adapter.start(); health.start(); state_engine.start()
 
-    cam_res = config.get("camera_resolution", [1280, 720])
-    cam_fps = config.get("camera_fps", 30)
-    try:
-        from picamera2 import Picamera2
-        picam2 = Picamera2()
-        picam2.configure(picam2.create_video_configuration(
-            main={"format": "RGB888", "size": (cam_res[0], cam_res[1])},
-            controls={"FrameRate": cam_fps}))
-        picam2.start()
-    except Exception as exc:
-        log.critical("Camera init failed: %s", exc)
-        sys.exit(1)
+    cam_backend = config.get("camera_backend", "v4l2")
+    cam_res     = config.get("camera_resolution", [1280, 720])
+    cam_fps     = config.get("camera_fps", 30)
+    cam_cfg     = config.get("camera", {})
+
+    picam2 = None
+    cap    = None
+
+    if cam_backend == "v4l2":
+        try:
+            import cv2 as _cv2
+            cam_device = config.get("camera_device", 0)
+            cap = _cv2.VideoCapture(cam_device)
+            cap.set(_cv2.CAP_PROP_FRAME_WIDTH,  cam_res[0])
+            cap.set(_cv2.CAP_PROP_FRAME_HEIGHT, cam_res[1])
+            cap.set(_cv2.CAP_PROP_FPS, cam_fps)
+            cap.set(_cv2.CAP_PROP_FOURCC, _cv2.VideoWriter_fourcc(*"MJPG"))
+            if not cap.isOpened():
+                log.critical("Failed to open v4l2 camera device %s", cam_device)
+                sys.exit(1)
+        except Exception as exc:
+            log.critical("Failed to initialise USB camera: %s", exc)
+            sys.exit(1)
+
+        def _capture_frame():
+            ret, bgr = cap.read()
+            if not ret:
+                return None
+            return _cv2.cvtColor(bgr, _cv2.COLOR_BGR2RGB)
+
+    else:  # picamera2 — CSI ribbon cable cameras
+        try:
+            from picamera2 import Picamera2
+            from libcamera import controls as libcamera_controls
+
+            picam2 = Picamera2()
+            picam2.configure(picam2.create_video_configuration(
+                main={"format": "RGB888", "size": (cam_res[0], cam_res[1])},
+                controls={"FrameRate": cam_fps}))
+            picam2.start()
+
+            af_settle = cam_cfg.get("af_settle_seconds", 3)
+            picam2.set_controls({"AfMode": libcamera_controls.AfModeEnum.Continuous})
+            time.sleep(af_settle)
+            picam2.set_controls({"AfMode": libcamera_controls.AfModeEnum.Manual})
+        except Exception as exc:
+            log.critical("Camera init failed: %s", exc)
+            sys.exit(1)
+
+        def _capture_frame():
+            return picam2.capture_array()
 
     _sd_notify("READY=1")
-    log.info("Camera: %dx%d @ %d fps", cam_res[0], cam_res[1], cam_fps)
+    log.info("Camera (%s): %dx%d @ %d fps", cam_backend, cam_res[0], cam_res[1], cam_fps)
 
     stride = config.get("inference_stride", 2)
     wdi    = config.get("health", {}).get("watchdog_interval_sec", 30)
@@ -1543,8 +1585,11 @@ def main() -> None:
 
     try:
         while not _stop:
-            frame = picam2.capture_array()
-            now   = time.time()
+            frame = _capture_frame()
+            if frame is None:
+                log.error("Camera read failed — skipping frame")
+                continue
+            now = time.time()
             clip_buffer.push(frame)
             health.record_frame(now)
             if fc % stride == 0:
@@ -1556,7 +1601,10 @@ def main() -> None:
                 _sd_notify("WATCHDOG=1"); last_wd = now
     finally:
         _sd_notify("STOPPING=1")
-        picam2.stop()
+        if picam2 is not None:
+            picam2.stop()
+        if cap is not None:
+            cap.release()
         state_engine.stop(); pos_adapter.stop(); health.stop()
         log.info("CashGuard stopped")
 
@@ -1567,33 +1615,69 @@ PYEOF
 
 # ── scripts/ ──────────────────────────────────────────────────────────────────
 sudo tee "$APP_DIR/scripts/test_camera.py" > /dev/null <<'PYEOF'
-"""Standalone camera verification — python3 scripts/test_camera.py"""
-import sys, time
+"""Standalone camera verification — python3 scripts/test_camera.py
+Default backend is v4l2 (ELP-USB130W01MT-BFV). Use --backend picamera2 for CSI."""
+import argparse, sys, time
 
 def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--backend", default="v4l2", choices=["v4l2", "picamera2"])
+    p.add_argument("--device", type=int, default=0)
+    p.add_argument("--res", default="1280x720")
+    p.add_argument("--fps", type=float, default=30.0)
+    args = p.parse_args()
+    cam_w, cam_h = (int(x) for x in args.res.lower().split("x"))
+
     print("CashGuard camera test\n" + "="*40)
-    try:
-        from picamera2 import Picamera2
-    except ImportError as e:
-        print(f"IMPORT ERROR: {e}\nCamera FAILED"); sys.exit(1)
-    try:
-        picam2 = Picamera2()
-        picam2.configure(picam2.create_video_configuration(
-            main={"format": "RGB888", "size": (640, 480)},
-            controls={"FrameRate": 30}))
-        picam2.start()
-    except Exception as e:
-        print(f"INIT ERROR: {e}\nCamera FAILED"); sys.exit(1)
+    picam2 = None; cap = None; last_frame = None
+
+    if args.backend == "v4l2":
+        try:
+            import cv2
+        except ImportError as e:
+            print(f"IMPORT ERROR: {e}\nCamera FAILED"); sys.exit(1)
+        cap = cv2.VideoCapture(args.device)
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, cam_w)
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, cam_h)
+        cap.set(cv2.CAP_PROP_FPS, args.fps)
+        cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+        if not cap.isOpened():
+            print(f"INIT ERROR: could not open v4l2 device {args.device}\nCamera FAILED"); sys.exit(1)
+
+        def _capture():
+            ret, bgr = cap.read()
+            return bgr if ret else None
+    else:
+        try:
+            from picamera2 import Picamera2
+        except ImportError as e:
+            print(f"IMPORT ERROR: {e}\nCamera FAILED"); sys.exit(1)
+        try:
+            picam2 = Picamera2()
+            picam2.configure(picam2.create_video_configuration(
+                main={"format": "RGB888", "size": (cam_w, cam_h)},
+                controls={"FrameRate": args.fps}))
+            picam2.start()
+        except Exception as e:
+            print(f"INIT ERROR: {e}\nCamera FAILED"); sys.exit(1)
+        import cv2
+
+        def _capture():
+            return cv2.cvtColor(picam2.capture_array(), cv2.COLOR_RGB2BGR)
 
     print("Capturing 5 frames...")
-    timestamps = []; last_frame = None
+    timestamps = []
     for i in range(5):
-        frame = picam2.capture_array()
+        frame = _capture()
+        if frame is None:
+            print(f"  Frame {i+1}: read failed"); continue
         timestamps.append(time.time())
         last_frame = frame
         h, w = frame.shape[:2]
         print(f"  Frame {i+1}: {w}x{h}")
-    picam2.stop()
+
+    if picam2 is not None: picam2.stop()
+    if cap is not None: cap.release()
 
     if len(timestamps) >= 2:
         elapsed = timestamps[-1] - timestamps[0]
@@ -1603,10 +1687,13 @@ def main():
         try:
             import cv2
             out = "/tmp/cashguard_test_frame.jpg"
-            cv2.imwrite(out, cv2.cvtColor(last_frame, cv2.COLOR_RGB2BGR))
+            cv2.imwrite(out, last_frame)
             print(f"Test frame: {out}")
+            print("Check focus/zoom on the ELP's manual varifocal lens against this frame.")
         except Exception as e:
             print(f"Could not save frame: {e}")
+    else:
+        print("\nNo frames captured — camera FAILED"); sys.exit(1)
     print("\nCamera OK")
 
 if __name__ == "__main__":
@@ -1617,8 +1704,10 @@ sudo tee "$APP_DIR/scripts/calibrate_zones.py" > /dev/null <<'PYEOF'
 """Interactive zone calibration — python3 scripts/calibrate_zones.py"""
 import json, sys
 from pathlib import Path
+import yaml
 
-ZONES_PATH = Path("/opt/cashguard/config/zones.json")
+ZONES_PATH  = Path("/opt/cashguard/config/zones.json")
+CONFIG_PATH = Path("/opt/cashguard/config/config.yaml")
 
 def load_zones():
     with open(ZONES_PATH) as f: return json.load(f)
@@ -1640,12 +1729,37 @@ def draw_zones(frame, zones_data):
         cv2.putText(out,name,(int(x1*w)+4,int(y1*h)+18),cv2.FONT_HERSHEY_SIMPLEX,0.5,c,1)
     return out
 
+def load_camera_config():
+    if not CONFIG_PATH.exists(): return {}
+    with open(CONFIG_PATH) as f: return yaml.safe_load(f) or {}
+
 def capture_frame():
-    from picamera2 import Picamera2; import cv2
-    p = Picamera2()
-    p.configure(p.create_still_configuration(main={"format":"RGB888","size":(640,480)}))
-    p.start(); frame = p.capture_array(); p.stop()
-    return cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
+    import cv2
+    config  = load_camera_config()
+    backend = config.get("camera_backend", "v4l2")
+    res     = config.get("camera_resolution", [1280, 720])
+
+    if backend == "picamera2":
+        from picamera2 import Picamera2
+        p = Picamera2()
+        p.configure(p.create_still_configuration(main={"format":"RGB888","size":tuple(res)}))
+        p.start(); frame = p.capture_array(); p.stop()
+        return cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
+
+    device = config.get("camera_device", 0)
+    cap = cv2.VideoCapture(device)
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH, res[0])
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, res[1])
+    cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+    if not cap.isOpened():
+        raise RuntimeError(f"Cannot open v4l2 device {device}")
+    try:
+        ret, frame = cap.read()
+    finally:
+        cap.release()
+    if not ret:
+        raise RuntimeError(f"Failed to read a frame from v4l2 device {device}")
+    return frame
 
 def parse_bbox(raw):
     parts = [float(x.strip()) for x in raw.split(",")]
@@ -1701,7 +1815,7 @@ echo "Converting to ONNX..."
 source /opt/cashguard/venv/bin/activate
 yolo export model="$PT_FILE" format=onnx imgsz=640 opset=17 simplify=True
 EXPORTED="${PT_FILE%.pt}.onnx"
-[ -f "$EXPORTED" ] && mv "$EXPORTED" "$ONNX_FILE"
+[ -f "$EXPORTED" ] && [ "$EXPORTED" != "$ONNX_FILE" ] && mv "$EXPORTED" "$ONNX_FILE"
 if [ -f "$ONNX_FILE" ]; then
   echo "Model ready: $ONNX_FILE ($(du -sh "$ONNX_FILE" | cut -f1))"
   echo "NOTE: COCO-pretrained for pipeline testing only."
@@ -1922,8 +2036,12 @@ model_path: "/opt/cashguard/models/yolov8n.onnx"
 model_backend: "onnx"
 model_version: "test-coco-pretrained"
 
+camera_backend: "v4l2"      # v4l2 | picamera2
+camera_device: 0            # device index for v4l2 (0 = /dev/video0, ELP-USB130W01MT-BFV)
 camera_fps: 30
-camera_resolution: [1280, 720]
+camera_resolution: [1280, 720]  # Native MJPG mode for the ELP-USB130W01MT-BFV at full 30 fps
+camera:
+  af_settle_seconds: 3      # picamera2 only — ELP lens is manual varifocal, no software AF
 
 conf_threshold: 0.45
 iou_threshold: 0.45
@@ -2144,7 +2262,7 @@ check "onnxruntime installed" \
 check "opencv-python-headless installed" \
   "$("$APP_DIR/venv/bin/python" -c 'import cv2' 2>/dev/null && echo PASS || echo FAIL)"
 
-check "picamera2 available" \
+check "picamera2 available (optional — CSI cameras only, not the target hardware)" \
   "$(python3 -c 'import picamera2' 2>/dev/null && echo PASS || echo FAIL)"
 
 check "ffmpeg available" \

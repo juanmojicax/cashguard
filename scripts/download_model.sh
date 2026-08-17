@@ -31,7 +31,7 @@ yolo export model="$PT_FILE" format=onnx imgsz=640 opset=17 simplify=True
 
 # Ultralytics exports to the same directory as the .pt file
 EXPORTED="${PT_FILE%.pt}.onnx"
-if [ -f "$EXPORTED" ]; then
+if [ -f "$EXPORTED" ] && [ "$EXPORTED" != "$ONNX_FILE" ]; then
     mv "$EXPORTED" "$ONNX_FILE"
 fi
 

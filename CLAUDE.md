@@ -4,9 +4,9 @@
 
 CashGuard is a cash-register activity monitoring system for a Raspberry Pi 5 with the Hailo-8 AI HAT+. It uses YOLOv8 object detection to watch the cash drawer and operator hands, runs a finite state machine to score suspicious interactions, and sends SMTP email alerts with H.264 video clips when the risk score exceeds a threshold.
 
-**Target hardware:** Raspberry Pi 5 (8 GB) + Hailo-8 AI HAT+ (26 TOPS) + Pi Camera Module 3 Wide  
+**Target hardware:** Raspberry Pi 5 (8 GB) + Hailo-8 AI HAT+ (26 TOPS) + ELP-USB130W01MT-BFV USB camera (1.3MP AR0130 sensor, 2.8-12mm manual varifocal lens)  
 **Target OS:** Raspberry Pi OS Lite 64-bit Bookworm  
-**Camera mount:** ceiling, ~12 ft from the register, angled down to frame the operator, the register/drawer, and the register's screen (see [Camera mounting position](#camera-mounting-position--training-constraint))
+**Camera mount:** mounted above/on the register screen (screen-top mount), close range ~1-2 ft from the counter, facing the operator and angled down to frame the operator, the counter top, and the drawer (see [Camera mounting position](#camera-mounting-position--training-constraint))
 
 ---
 
@@ -85,7 +85,7 @@ dataset/
 ## Component wiring (app.py)
 
 ```
-picamera2 ──► ClipBuffer  (ring buffer — main thread pushes JPEG frames)
+camera (v4l2 | picamera2) ──► ClipBuffer  (ring buffer — main thread pushes JPEG frames)
                   │
                   ▼  every inference_stride frames
               Detector ──► Tracker ──► StateEngine.update()  ◄── POSAdapter.on_pos_event()
@@ -163,9 +163,10 @@ inference_stride: 2           # Run detector every Nth frame (2 = 15 fps inferen
 conf_threshold: 0.45          # Detection confidence cutoff
 iou_threshold: 0.45           # NMS IoU threshold
 
-camera_resolution: [1280, 720]  # Ceiling mount is ~12 ft from the register — higher than the old
-                                 #   640x480 close-mount default so bill_visible still has enough
-                                 #   pixels-on-target
+camera_backend: "v4l2"          # v4l2 (USB — ELP-USB130W01MT-BFV) | picamera2 (CSI, not the target hardware)
+camera_device: 0                # v4l2 device index (0 = /dev/video0)
+camera_resolution: [1280, 720]  # Native MJPG mode for the ELP at full 30 fps (also does
+                                 #   1280x960@15fps or 640x480@30fps)
 camera_fps: 30
 
 detection:
@@ -268,17 +269,16 @@ Pi (collect_frames.py)
 
 **The camera must be at its production position before collecting any frames.** All training images must come from the same fixed mount as production or the model will not generalise.
 
-Fixed position: **ceiling-mounted, ~12 ft (3.7 m) from the register**, angled down so the operator, the register/drawer, and the register's screen are all in frame. This is a wide overview shot, not a close-up — a materially different field of view from the old monitor-top mount. Any frames collected at the old close-mount position are invalid and must be recollected.
+Fixed position: **mounted above/on the register screen (screen-top mount), close range ~1-2 ft (30-60 cm) from the counter**, facing the operator across the counter and angled slightly down so the operator, the counter top, and the drawer are all in frame. This is a close-up shot, not a wide overview — the register's own screen sits behind the camera and is generally out of frame, which is fine: `POSAdapter`, not vision, is the source of truth for register/screen state. The ELP-USB130W01MT-BFV's 2.8-12mm lens is manual varifocal (no software autofocus) — set it to the wide end and adjust focus by hand at mount time using `scripts/test_camera.py` to check the saved frame; it is never touched again after that.
 
 Frame layout (approximate — depends on exact mount height/angle; confirm against a live preview frame before a full capture session):
 ```
-TOP    ── ceiling/wall background — not labelled
-       ── operator head, shoulders, torso  ← person_zone
-       ── register screen, counter top, drawer face  ← register_surface
-BOTTOM ── drawer tray interior when open  ← cash_zone
+TOP    ── operator head, shoulders, upper torso  ← person_zone
+MIDDLE ── operator hands/arms reaching across the counter, counter top  ← register_surface
+BOTTOM ── drawer tray interior when open, nearest the camera  ← cash_zone
 ```
 
-At 12 ft, `bill_visible` occupies far fewer pixels than at the old close-mount distance. `camera_resolution` was raised accordingly (see Configuration below) — verify recall against the Step 5 thresholds before relying on it for scoring. Coins are not tracked (see Detection classes above), which also removes the hardest small-object class from the model's job at this range.
+At this close range, `bill_visible` and `hand_in_zone` occupy far more pixels than a distant ceiling mount would give — `camera_resolution` (1280x720, see Configuration below) has plenty of headroom against the Step 5 thresholds. Coins are not tracked (see Detection classes above), which also removes the hardest small-object class from the model's job.
 
 ### Step 1 — Collect frames on the Pi
 
@@ -305,16 +305,16 @@ labelImg ./dataset/raw/<session>  ./training/classes.txt
 
 Each image gets a `.txt` sidecar: one line per object → `<class_id> <cx> <cy> <w> <h>` (normalized).
 
-**Annotation rules for the ceiling-mount angle:**
+**Annotation rules for the screen-top mount angle:**
 | Class | Rule |
 |---|---|
-| `drawer_open` | Box around the visible opening — front lip + tray interior. At 12 ft this is a small region; box tightly and label even when only partially open. |
-| `drawer_closed` | Box around the drawer front panel — a small horizontal rectangle on the register body, below the screen. |
-| `hand_in_zone` | Full hand + wrist wherever it enters the register/drawer area. With the operator standing at the register, hands typically enter from the side or top of frame now, not the bottom edge. Label each hand separately. |
-| `bill_visible` | One tight box per bill. Bills read closer to flat-on than edge-on from this higher, more distant angle — label even partially visible or partially occluded ones. |
-| `register_surface` | One box covering the visible counter top, including the screen if it sits on the same plane — a background context class. |
+| `drawer_open` | Box around the visible opening — front lip + tray interior. At this close range it's a large, easy-to-box region — label even when only partially open. |
+| `drawer_closed` | Box around the drawer front panel. |
+| `hand_in_zone` | Full hand + wrist wherever it enters the register/drawer area. At this mount, hands typically enter from the bottom or side of frame reaching across the counter. Label each hand separately. |
+| `bill_visible` | One tight box per bill. Bills are large and clearly resolved at this range — label even partially visible or partially occluded ones. |
+| `register_surface` | One box covering the visible counter top — a background context class. The register's own screen is usually out of frame at this mount; don't force it in. |
 
-Coins are out of scope — do not label them. Minimum counts: `hand_in_zone` 300+, `bill_visible` 300+, `drawer_open/closed` 200+ each, `register_surface` 100+. Expect to shoot more raw frames per class than at the old close mount — more get discarded at review time since small objects are easier to mislabel or miss entirely.
+Coins are out of scope — do not label them. Minimum counts: `hand_in_zone` 300+, `bill_visible` 300+, `drawer_open/closed` 200+ each, `register_surface` 100+. Objects are large and easy to label at this range, so expect fewer discards at review time than a distant mount would produce.
 
 ### Step 3 — Split into train/val
 
@@ -337,7 +337,7 @@ python training/train.py --base yolov8s.pt --epochs 150  # larger model if neede
 
 Output: `training/runs/cashguard_v1/weights/best.pt`
 
-Augmentation is tuned for a **fixed ceiling mount**: minimal rotation (degrees=2°, no vertical flip) since the camera itself never moves, but a wider scale range (±35%) than the old close-mount tuning, since the operator now moves toward and away from the register within a much larger scene. Strong photometric variation (hsv_v=0.55) remains for lighting shifts across shifts and seasons. `fliplr=0.5` is valid only if the mount is centred on the register — if it's offset to one side, set `fliplr=0.0` instead.
+Augmentation is tuned for a **fixed screen-top mount, close range**: minimal rotation (degrees=2°, no vertical flip) since the camera itself never moves, and a modest scale/translate range (±15%/±5%) since the operator stays at roughly a fixed distance from the camera while working the register. Strong photometric variation (hsv_v=0.55) remains for lighting shifts across shifts and seasons. `fliplr=0.5` is valid only if the mount is centred on the register — if it's offset to one side, set `fliplr=0.0` instead.
 
 ### Step 5 — Evaluate
 
@@ -434,5 +434,5 @@ Post-setup checklist:
 ## What does NOT exist yet
 
 - **Dashboard authentication** — `require_auth: false` in config; the `/health` and `/clips/` endpoints are unauthenticated.
-- **Multi-camera support** — one `Picamera2` instance, one register.
+- **Multi-camera support** — one camera instance, one register.
 - **Cloud sync / remote storage** — clips and events are local only.

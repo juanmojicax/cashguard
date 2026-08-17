@@ -4,7 +4,12 @@
       "PowerShell(New-Item -ItemType Directory -Force -Path \"c:\\\\Develop\\\\cashguard-basic\\\\training\")",
       "PowerShell(python --version 2>&1)",
       "PowerShell(pip --version 2>&1)",
-      "PowerShell(docker --version 2>$null)"
+      "PowerShell(docker --version 2>$null)",
+      "Bash(bash -n setup_cashguard.sh)",
+      "Bash(python3 -c \"import ast; ast.parse\\(open\\('scripts/test_camera.py',encoding='utf-8'\\).read\\(\\)\\)\")",
+      "Bash(python3 -c \"import ast; ast.parse\\(open\\('scripts/calibrate_zones.py',encoding='utf-8'\\).read\\(\\)\\)\")",
+      "Bash(python3 -c \"import ast; ast.parse\\(open\\('scripts/collect_frames.py',encoding='utf-8'\\).read\\(\\)\\)\")",
+      "Bash(python3 -c \"import ast; ast.parse\\(open\\('training/train.py',encoding='utf-8'\\).read\\(\\)\\)\")"
     ]
   }
 }

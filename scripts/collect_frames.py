@@ -3,11 +3,12 @@ Frame collection tool for CashGuard training data.
 Run this ON the Raspberry Pi to capture frames from the live camera.
 
 CAMERA MOUNTING REQUIREMENT
-    The Pi camera must be physically installed at its production position
-    (ceiling-mounted, ~12 ft from the register, angled down to frame the
-    operator, register/drawer, and register screen) before running this
-    script. Frames captured from any other position are NOT valid training
-    data and will degrade model accuracy.
+    The camera must be physically installed at its production position
+    (mounted above/on the register screen, close range ~1-2 ft from the
+    counter, facing the operator and angled down to frame the operator,
+    the counter top, and the drawer) before running this script. Frames
+    captured from any other position are NOT valid training data and will
+    degrade model accuracy.
 
 WHAT TO CAPTURE PER SESSION
     Vary these across sessions to build a robust dataset:
@@ -25,9 +26,9 @@ Controls (press key while the preview window is focused):
     q      — quit and print summary
 
 Usage:
-    # Logitech C270 (USB, default)
+    # ELP-USB130W01MT-BFV (USB, default)
     python3 scripts/collect_frames.py
-    python3 scripts/collect_frames.py --device 1        # if C270 is /dev/video1
+    python3 scripts/collect_frames.py --device 1        # if it enumerates as /dev/video1
     python3 scripts/collect_frames.py --note "morning_bills_operator_A"
 
     # Pi Camera Module 3 (CSI ribbon cable)
@@ -66,8 +67,8 @@ def parse_args() -> argparse.Namespace:
                         help="Session label appended to directory name (e.g. 'morning_shift')")
     parser.add_argument("--fps",     type=float, default=30.0,
                         help="Camera FPS (default: 30)")
-    parser.add_argument("--res",     default="640x480",
-                        help="Resolution WxH (default: 640x480)")
+    parser.add_argument("--res",     default="1280x720",
+                        help="Resolution WxH (default: 1280x720 — matches production camera_resolution)")
     parser.add_argument("--backend", default="v4l2", choices=["v4l2", "picamera2"],
                         help="Camera backend: v4l2 (USB, default) | picamera2 (CSI)")
     parser.add_argument("--device",  type=int, default=0,

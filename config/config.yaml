@@ -12,12 +12,15 @@ model_backend: "onnx"
 model_version: "test-coco-pretrained"
 
 camera_backend: "v4l2"      # v4l2 | picamera2
-camera_device: 0            # device index for v4l2 (0 = /dev/video0, Logitech C270)
+camera_device: 0            # device index for v4l2 (0 = /dev/video0, ELP-USB130W01MT-BFV)
 camera_fps: 30
-camera_resolution: [1280, 720]  # Bumped from 640x480 — ceiling mount is ~12 ft from the register,
-                                 # so more pixels-on-target are needed for bill_visible
+camera_resolution: [1280, 720]  # Native MJPG mode for the ELP-USB130W01MT-BFV at full 30 fps
+                                 # (it also does 1280x960@15fps or 640x480@30fps — this is the
+                                 # best resolution/framerate tradeoff of the three)
 camera:
-  af_settle_seconds: 3    # seconds to let autofocus settle before locking (picamera2 only)
+  af_settle_seconds: 3    # seconds to let autofocus settle before locking (picamera2 only —
+                           # the ELP's 2.8-12mm lens is manual varifocal, focus/zoom are set by
+                           # hand at mount time and never adjusted in software)
 
 conf_threshold: 0.45
 iou_threshold: 0.45

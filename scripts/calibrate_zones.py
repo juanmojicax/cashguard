@@ -8,7 +8,10 @@ import json
 import sys
 from pathlib import Path
 
-ZONES_PATH = Path("/opt/cashguard/config/zones.json")
+import yaml
+
+ZONES_PATH  = Path("/opt/cashguard/config/zones.json")
+CONFIG_PATH = Path("/opt/cashguard/config/config.yaml")
 
 
 def load_zones() -> dict:
@@ -46,17 +49,47 @@ def draw_zones(frame, zones_data: dict):
     return out
 
 
+def load_camera_config() -> dict:
+    if not CONFIG_PATH.exists():
+        return {}
+    with open(CONFIG_PATH) as fh:
+        return yaml.safe_load(fh) or {}
+
+
 def capture_frame():
-    from picamera2 import Picamera2
+    """Grab one still frame using the production camera_backend/device/resolution."""
     import cv2
 
-    picam2 = Picamera2()
-    cfg = picam2.create_still_configuration(main={"format": "RGB888", "size": (640, 480)})
-    picam2.configure(cfg)
-    picam2.start()
-    frame = picam2.capture_array()
-    picam2.stop()
-    return cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
+    config  = load_camera_config()
+    backend = config.get("camera_backend", "v4l2")
+    res     = config.get("camera_resolution", [1280, 720])
+
+    if backend == "picamera2":
+        from picamera2 import Picamera2
+
+        picam2 = Picamera2()
+        cfg = picam2.create_still_configuration(main={"format": "RGB888", "size": tuple(res)})
+        picam2.configure(cfg)
+        picam2.start()
+        frame = picam2.capture_array()
+        picam2.stop()
+        return cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
+
+    # v4l2 — USB camera (ELP-USB130W01MT-BFV)
+    device = config.get("camera_device", 0)
+    cap = cv2.VideoCapture(device)
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH,  res[0])
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, res[1])
+    cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+    if not cap.isOpened():
+        raise RuntimeError(f"Cannot open v4l2 device {device}")
+    try:
+        ret, frame = cap.read()
+    finally:
+        cap.release()
+    if not ret:
+        raise RuntimeError(f"Failed to read a frame from v4l2 device {device}")
+    return frame
 
 
 def parse_bbox(raw: str):

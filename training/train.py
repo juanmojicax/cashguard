@@ -126,13 +126,14 @@ def main() -> None:
         box=7.5,
         dfl=1.5,
 
-        # Augmentation — tuned for FIXED ceiling camera mount (~12 ft from register)
+        # Augmentation — tuned for FIXED screen-top camera mount (~1-2 ft from
+        # the counter, ELP-USB130W01MT-BFV)
         #
-        # Camera is bolted to the ceiling and never moves, so rotation/shear/
-        # perspective stay minimal. But unlike the old close monitor-top mount,
-        # the operator now moves toward and away from the register within a
-        # much larger scene, so scale/translate variation is wider than the
-        # old close-mount tuning to cover that.
+        # Camera is mounted above the register screen and never moves, so
+        # rotation/shear/perspective stay minimal. At this close range the
+        # operator stays at roughly a fixed distance from the camera (standing
+        # at the register to work it), so scale/translate variation is
+        # tighter than a wide-scene ceiling mount would need.
         # Photometric augmentation remains strong to cover lighting changes
         # across shifts, seasons, and lamp age.
         hsv_h=0.015,         # slight hue shift (fluorescent lamp colour drift)
@@ -141,10 +142,10 @@ def main() -> None:
                              #   store open/closed, lamp flicker
         degrees=2.0,         # ±2° only — camera is physically fixed; small
                              #   value covers minor installation imprecision
-        translate=0.08,      # ±8% — operator position at the register varies
-                             #   more than under the old close mount
-        scale=0.35,          # ±35% — operator distance from the register varies
-                             #   within the wider ceiling-mount scene
+        translate=0.05,      # ±5% — operator position at the register is
+                             #   fairly consistent at this close, fixed range
+        scale=0.15,          # ±15% — modest depth variation as the operator
+                             #   leans toward/away from the drawer
         shear=0.5,           # near-zero — fixed mounting angle
         perspective=0.0001,  # minimal — camera plane does not change
         flipud=0.0,          # never — gravity is constant
